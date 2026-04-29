@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="rw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Igisoro Game - Rwanda</title>
+    <style>
+        :root {
+            --board-color: #5d4037;
+            --pit-color: #3e2723;
+            --seed-color: #ffca28;
+            --player1-color: #4caf50;
+            --player2-color: #2196f3;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #efebe9;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { color: #3e2723; margin-bottom: 10px; }
+
+        .game-info {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .board {
+            background-color: var(--board-color);
+            padding: 20px;
+            border-radius: 15px;
+            display: grid;
+            grid-template-rows: repeat(4, 1fr);
+            gap: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            border: 8px solid #3e2723;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 15px;
+        }
+
+        .pit {
+            width: 60px;
+            height: 60px;
+            background-color: var(--pit-color);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2rem;
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: inset 0 5px 10px rgba(0,0,0,0.5);
+        }
+
+        .pit:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 15px yellow;
+        }
+
+        .pit.empty { cursor: not-allowed; }
+
+        .pit::after {
+            content: "seeds";
+            position: absolute;
+            bottom: -15px;
+            font-size: 0.6rem;
+            opacity: 0.7;
+        }
+
+        /* Amabara y'abakinnyi */
+        .player2-territory .pit { border: 2px solid var(--player2-color); }
+        .player1-territory .pit { border: 2px solid var(--player1-color); }
+
+        .current-turn {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-top: 15px;
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+        }
+
+        .p1-turn { background-color: var(--player1-color); }
+        .p2-turn { background-color: var(--player2-color); }
+
+        .controls { margin-top: 20px; }
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            background-color: #3e2723;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #5d4037; }
+    </style>
+</head>
+<body>
+
+    <h1>IGISORO</h1>
+    
+    <div class="game-info">
+        <div id="turn-display" class="current-turn p1-turn">Umukinnyi wa 1 (P1)</div>
+        <p id="status">Kanda ku mwobo urimo amabuye utangire.</p>
+    </div>
+
+    <div class="board">
+        <div class="row player2-territory" id="row-0"></div>
+        <div class="row player2-territory" id="row-1"></div>
+        
+        <hr style="width: 100%; border: 1px solid #3e2723; margin: 5px 0;">
+
+        <div class="row player1-territory" id="row-2"></div>
+        <div class="row player1-territory" id="row-3"></div>
+    </div>
+
+    <div class="controls">
+        <button onclick="resetGame()">Tangira Bushya</button>
+    </div>
+
+    <script>
+        // Imiterere y'ikibuga (4 rows x 8 pits)
+        let board = [];
+        let currentPlayer = 1; // 1 cyangwa 2
+
+        function initBoard() {
+            board = [];
+            // Rows 0, 1 (Player 2), Rows 2, 3 (Player 1)
+            for (let r = 0; r < 4; r++) {
+                let row = [];
+                for (let c = 0; c < 8; c++) {
+                    // Itangira: Inyuma (Back row) harimo 4, Imbere (Front row) ni ubusa
+                    if (r === 0 || r === 3) row.push(4); 
+                    else row.push(0);
+                }
+                board.push(row);
+            }
+            renderBoard();
+        }
+
+        function renderBoard() {
+            for (let r = 0; r < 4; r++) {
+                const rowDiv = document.getElementById(`row-${r}`);
+                rowDiv.innerHTML = '';
+                board[r].forEach((seeds, c) => {
+                    const pit = document.createElement('div');
+                    pit.className = `pit ${seeds === 0 ? 'empty' : ''}`;
+                    pit.innerText = seeds;
+                    pit.onclick = () => handleMove(r, c);
+                    rowDiv.appendChild(pit);
+                });
+            }
+        }
+
+        function handleMove(r, c) {
+            // Reba niba ari zamu y'umukinnyi ukwiye
+            if (currentPlayer === 1 && r < 2) return;
+            if (currentPlayer === 2 && r > 1) return;
+            if (board[r][c] <= 1) return; // Itegeko: Ntabwo ukura umubuye 1 mu mwobo
+
+            let seeds = board[r][c];
+            board[r][c] = 0;
+            
+            // Sowing Logic (Kugabanya amabuye)
+            let currR = r;
+            let currC = c;
+            
+            // Iyi ni "Relay Sowing" yoroheje (Urugero rw'ibanze)
+            distribute(seeds, currR, currC);
+        }
+
+        function distribute(count, r, c) {
+            let seeds = count;
+            let currR = r;
+            let currC = c;
+
+            // Inzira yo kuzenguruka (Counter-clockwise)
+            // Icyitonderwa: Uyu ni umukino mugari, hano twashyizemo logic y'ibanze
+            const interval = setInterval(() => {
+                if (seeds === 0) {
+                    clearInterval(interval);
+                    // Reba niba aho urangirije harimo amabuye (Relay)
+                    if (board[currR][currC] > 1) {
+                        let extra = board[currR][currC];
+                        board[currR][currC] = 0;
+                        distribute(extra, currR, currC);
+                    } else {
+                        switchTurn();
+                    }
+                    return;
+                }
+
+                // Logic yo kuzenguruka mu duce tw'umukinnyi gusa
+                // (Guhindura imyanya r na c)
+                moveNext(currR, currC, (nextR, nextC) => {
+                    currR = nextR;
+                    currC = nextC;
+                    board[currR][currC]++;
+                    seeds--;
+                    renderBoard();
+                });
+            }, 200);
+        }
+
+        function moveNext(r, c, callback) {
+            // Itegeko ryo kuzenguruka mu kibuga cy'umuntu (Rows 2 & 3 kuri P1)
+            let nextR = r, nextC = c;
+            let minR = (currentPlayer === 1) ? 2 : 0;
+            let maxR = (currentPlayer === 1) ? 3 : 1;
+
+            if (r === maxR && c < 7) nextC++;
+            else if (r === maxR && c === 7) nextR = minR;
+            else if (r === minR && c > 0) nextC--;
+            else if (r === minR && c === 0) nextR = maxR;
+
+            callback(nextR, nextC);
+        }
+
+        function switchTurn() {
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            const display = document.getElementById('turn-display');
+            display.innerText = `Umukinnyi wa ${currentPlayer} (P${currentPlayer})`;
+            display.className = `current-turn ${currentPlayer === 1 ? 'p1-turn' : 'p2-turn'}`;
+            renderBoard();
+        }
+
+        function resetGame() {
+            currentPlayer = 1;
+            document.getElementById('turn-display').className = "current-turn p1-turn";
+            document.getElementById('turn-display').innerText = "Umukinnyi wa 1 (P1)";
+            initBoard();
+        }
+
+        // Tangira
+        initBoard();
+    </script>
+</body>
+</html>
